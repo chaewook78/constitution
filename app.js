@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const DATA = window.STUDY_DATA;
+  const MNEMONICS = window.MNEMONIC_DATA || [];
   const STORE_KEY = 'constitution-study-v1';
   const DAY = 24 * 60 * 60 * 1000;
   const $ = (id) => document.getElementById(id);
@@ -13,12 +14,12 @@
   const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
   function freshState() {
-    return { version: 1, questions: {}, cards: {}, sessions: [], lastActive: dateKey(), totalAnswers: 0, totalCorrect: 0 };
+    return { version: 1, questions: {}, cards: {}, sessions: [], mnemonicProgress: {}, mnemonicDraft: null, mnemonicLastSession: null, mnemonicLastScore: null, lastActive: dateKey(), totalAnswers: 0, totalCorrect: 0 };
   }
   function loadState() {
     try {
       const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-      if (parsed && parsed.version === 1) return { ...freshState(), ...parsed, questions: parsed.questions || {}, cards: parsed.cards || {}, sessions: parsed.sessions || [] };
+      if (parsed && parsed.version === 1) return { ...freshState(), ...parsed, questions: parsed.questions || {}, cards: parsed.cards || {}, sessions: parsed.sessions || [], mnemonicProgress: parsed.mnemonicProgress || {} };
     } catch (e) { console.warn('저장된 학습기록을 읽지 못했습니다.', e); }
     return freshState();
   }
@@ -41,6 +42,7 @@
     if (name === 'notes') renderNotes();
     if (name === 'stats') renderStats();
     if (name === 'flash') { if (!flashDeck.length) buildFlashDeck(); renderFlash(); }
+    if (name === 'mnemonic') renderMnemonicHome();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
@@ -96,12 +98,9 @@
     if (order === 'random') list = shuffle(list);
     else if (order === 'due') list.sort((a,b) => {
       const pa=qState(a.id), pb=qState(b.id);
-      const now = Date.now();
-      const rank = p => p.wrongFlag || (p.seen > 0 && (p.dueAt || 0) <= now) ? 0 : p.seen === 0 ? 1 : 2;
-      const ra = rank(pa), rb = rank(pb);
-      if (ra !== rb) return ra - rb;
-      if (ra === 0 || ra === 2) return (pa.dueAt || 0) - (pb.dueAt || 0);
-      return 0;
+      const da=pa.wrongFlag ? 0 : (pa.seen ? pa.dueAt : 1);
+      const db=pb.wrongFlag ? 0 : (pb.seen ? pb.dueAt : 1);
+      return da-db;
     });
     if (count !== 'all' && Number(count) > 0) list = list.slice(0, Number(count));
     if (!list.length) {
@@ -214,12 +213,8 @@
     if (order === 'random') flashDeck = shuffle(flashDeck);
     else if (order === 'due') flashDeck.sort((a,b) => {
       const pa=cState(a.id), pb=cState(b.id);
-      const now = Date.now();
-      const rank = p => p.seen > 0 && (p.dueAt || 0) <= now ? 0 : p.seen === 0 ? 1 : 2;
-      const ra = rank(pa), rb = rank(pb);
-      if (ra !== rb) return ra - rb;
-      if (ra === 0 || ra === 2) return (pa.dueAt || 0) - (pb.dueAt || 0);
-      return 0;
+      const da=pa.seen ? pa.dueAt : 0, db=pb.seen ? pb.dueAt : 0;
+      return da-db;
     });
     flashIndex = 0; flashRevealed = false;
   }
@@ -255,6 +250,204 @@
   $('nextCard').addEventListener('click', () => { flashIndex=(flashIndex+1)%flashDeck.length; flashRevealed=false; renderFlash(); });
   $('prevCard').addEventListener('click', () => { flashIndex=(flashIndex-1+flashDeck.length)%flashDeck.length; flashRevealed=false; renderFlash(); });
 
+  // 헌정사 두문자 전용 암기·서술 테스트
+  const MNEMONIC_TERMS = ['0','2','3','5','6','7','8','9'];
+  let mnemonicSession = null;
+  let mnemonicShowingResults = false;
+  function mnemonicProgress(id) {
+    return state.mnemonicProgress[id] || { status:'new', seen:0, known:0, retry:0, lastReviewed:0 };
+  }
+  function mnemonicQuestionPrompt(item, term) {
+    return item.id === 'm03' ? item.prompt.replace('{term}', term) : item.prompt;
+  }
+  function mnemonicExpectedAnswer(item, term) {
+    return item.variants ? item.variants[term] : item.answer;
+  }
+  function mnemonicIds() { return MNEMONICS.map(x => x.id); }
+  function renderMnemonicHome() {
+    const known = MNEMONICS.filter(x => mnemonicProgress(x.id).status === 'known').length;
+    const retry = MNEMONICS.filter(x => mnemonicProgress(x.id).status === 'retry').length;
+    $('mnKnownCount').textContent = known;
+    $('mnRetryCount').textContent = retry;
+    $('mnLastScore').textContent = state.mnemonicLastScore ? `${state.mnemonicLastScore.known}/${state.mnemonicLastScore.total}` : '—';
+    $('mnResume').classList.toggle('hidden', !state.mnemonicDraft || !state.mnemonicDraft.ids?.length);
+    if (mnemonicShowingResults && state.mnemonicLastSession) {
+      $('mnemonicHome').classList.add('hidden'); $('mnemonicQuiz').classList.add('hidden'); $('mnemonicResults').classList.remove('hidden');
+      renderMnemonicAnswerKey();
+    } else if (mnemonicSession && !mnemonicSession.revealed) {
+      $('mnemonicHome').classList.add('hidden'); $('mnemonicQuiz').classList.remove('hidden'); $('mnemonicResults').classList.add('hidden');
+      renderMnemonicQuestion();
+    } else {
+      $('mnemonicHome').classList.remove('hidden'); $('mnemonicQuiz').classList.add('hidden'); $('mnemonicResults').classList.add('hidden');
+    }
+  }
+  function persistMnemonicDraft() {
+    if (!mnemonicSession) return;
+    state.mnemonicDraft = {
+      ids: mnemonicSession.items.map(x => x.id), term: mnemonicSession.term,
+      index: mnemonicSession.index, answers: mnemonicSession.answers,
+      random: mnemonicSession.random, startedAt: mnemonicSession.startedAt
+    };
+    save();
+  }
+  function startMnemonicQuiz(options = {}) {
+    let ids = options.ids || mnemonicIds();
+    const items = ids.map(id => MNEMONICS.find(x => x.id === id)).filter(Boolean);
+    if (!items.length) { alert('다시 볼 항목이 없습니다. 전체 문제를 먼저 풀어보세요.'); return; }
+    const term = MNEMONIC_TERMS[Math.floor(Math.random() * MNEMONIC_TERMS.length)];
+    const random = !!options.random;
+    mnemonicSession = { items: random ? shuffle(items) : items, term, index:0, answers:{}, random, startedAt:Date.now(), revealed:false };
+    mnemonicShowingResults = false;
+    persistMnemonicDraft();
+    $('mnemonicHome').classList.add('hidden'); $('mnemonicQuiz').classList.remove('hidden'); $('mnemonicResults').classList.add('hidden'); $('mnemonicReference').classList.add('hidden');
+    renderMnemonicQuestion();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function resumeMnemonicQuiz() {
+    const d = state.mnemonicDraft;
+    if (!d || !Array.isArray(d.ids)) return;
+    const items = d.ids.map(id => MNEMONICS.find(x => x.id === id)).filter(Boolean);
+    if (!items.length) { state.mnemonicDraft = null; save(); return; }
+    mnemonicSession = { items, term:d.term || '0', index:Math.min(d.index || 0, items.length-1), answers:d.answers || {}, random:!!d.random, startedAt:d.startedAt || Date.now(), revealed:false };
+    mnemonicShowingResults = false;
+    $('mnemonicHome').classList.add('hidden'); $('mnemonicQuiz').classList.remove('hidden'); $('mnemonicResults').classList.add('hidden');
+    renderMnemonicQuestion();
+  }
+  function renderMnemonicQuestion() {
+    if (!mnemonicSession) return;
+    const item = mnemonicSession.items[mnemonicSession.index];
+    const total = mnemonicSession.items.length;
+    $('mnQuizMode').textContent = mnemonicSession.random ? '무작위 출제' : '순서대로 출제';
+    $('mnQuizCounter').textContent = `${mnemonicSession.index+1} / ${total}`;
+    $('mnQuizProgress').style.width = `${(mnemonicSession.index / total) * 100}%`;
+    $('mnQuestionNo').textContent = `${String(item.no).padStart(2,'0')}번`;
+    $('mnQuestionTitle').textContent = item.title;
+    $('mnQuestionPrompt').textContent = mnemonicQuestionPrompt(item, mnemonicSession.term);
+    $('mnAnswerInput').value = mnemonicSession.answers[item.id] || '';
+    $('mnPrev').disabled = mnemonicSession.index === 0;
+    $('mnPrev').style.opacity = mnemonicSession.index === 0 ? '.45' : '1';
+    const last = mnemonicSession.index === total-1;
+    $('mnNext').classList.toggle('hidden', last);
+    $('mnRevealAll').classList.toggle('hidden', !last);
+    $('mnRevealAll').textContent = `전체 정답 확인 (${total}개)`;
+  }
+  function saveMnemonicCurrentAnswer() {
+    if (!mnemonicSession) return;
+    const item = mnemonicSession.items[mnemonicSession.index];
+    mnemonicSession.answers[item.id] = $('mnAnswerInput').value;
+    persistMnemonicDraft();
+  }
+  function showMnemonicAnswerKey() {
+    if (!mnemonicSession) return;
+    saveMnemonicCurrentAnswer();
+    mnemonicSession.revealed = true;
+    mnemonicShowingResults = true;
+    state.mnemonicLastSession = {
+      ids: mnemonicSession.items.map(x => x.id), term: mnemonicSession.term,
+      answers: { ...mnemonicSession.answers }, completedAt: Date.now()
+    };
+    state.mnemonicDraft = null;
+    save();
+    $('mnemonicHome').classList.add('hidden'); $('mnemonicQuiz').classList.add('hidden'); $('mnemonicResults').classList.remove('hidden');
+    renderMnemonicAnswerKey();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function renderMnemonicAnswerKey() {
+    const last = state.mnemonicLastSession;
+    if (!last) return;
+    const ids = last.ids || mnemonicIds();
+    $('mnResultCount').textContent = `${ids.length}개 정답 공개`;
+    $('mnAnswerKeyList').innerHTML = ids.map((id, i) => {
+      const item = MNEMONICS.find(x => x.id === id);
+      if (!item) return '';
+      const your = (last.answers || {})[id] || '입력하지 않음';
+      const expected = mnemonicExpectedAnswer(item, last.term || '0');
+      const detail = item.id === 'm03'
+        ? '전체 대통령 임기표:\n' + MNEMONIC_TERMS.map(t => item.variants[t]).join('\n')
+        : (item.detail || '');
+      const p = mnemonicProgress(id);
+      return `<article class="mnemonic-answer-item" id="mn-result-${item.id}">
+        <div class="row between"><span class="pill">${String(i+1).padStart(2,'0')}번 · 원래 ${item.no}번</span><span class="pill ${p.status==='known'?'good':p.status==='retry'?'bad':''}">${p.status==='known'?'암기 완료':p.status==='retry'?'다시 보기':'미채점'}</span></div>
+        <div class="mnemonic-answer-title" style="margin-top:9px">${esc(item.title)}<br><span class="muted" style="font-weight:600">${esc(mnemonicQuestionPrompt(item, last.term || '0'))}</span></div>
+        <div class="mnemonic-your-answer"><strong>내가 쓴 답</strong><br>${esc(your)}</div>
+        <div class="mnemonic-correct-answer"><strong>정답</strong><br>${esc(expected)}</div>
+        ${detail ? `<div class="mnemonic-detail">${esc(detail)}</div>` : ''}
+        <div class="mnemonic-rate">
+          <button class="secondary-btn ${p.status==='known'?'selected-known':''}" data-mn-rate="known" data-mn-id="${item.id}">✓ 암기 완료</button>
+          <button class="secondary-btn ${p.status==='retry'?'selected-retry':''}" data-mn-rate="retry" data-mn-id="${item.id}">↻ 다시 보기</button>
+        </div>
+      </article>`;
+    }).join('');
+    document.querySelectorAll('[data-mn-rate]').forEach(btn => btn.addEventListener('click', () => {
+      rateMnemonic(btn.dataset.mnId, btn.dataset.mnRate);
+      renderMnemonicAnswerKey();
+    }));
+    updateMnemonicScore();
+  }
+  function rateMnemonic(id, status) {
+    const p = mnemonicProgress(id);
+    p.status = status; p.seen = (p.seen || 0) + 1; p.lastReviewed = Date.now();
+    if (status === 'known') p.known = (p.known || 0) + 1;
+    else p.retry = (p.retry || 0) + 1;
+    state.mnemonicProgress[id] = p;
+    save();
+    updateMnemonicScore();
+    renderMnemonicHomeStatsOnly();
+  }
+  function renderMnemonicHomeStatsOnly() {
+    const known = MNEMONICS.filter(x => mnemonicProgress(x.id).status === 'known').length;
+    const retry = MNEMONICS.filter(x => mnemonicProgress(x.id).status === 'retry').length;
+    $('mnKnownCount').textContent = known; $('mnRetryCount').textContent = retry;
+  }
+  function updateMnemonicScore() {
+    const last = state.mnemonicLastSession;
+    if (!last) return;
+    const ids = last.ids || [];
+    const known = ids.filter(id => mnemonicProgress(id).status === 'known').length;
+    $('mnScoreText').textContent = `${known} / ${ids.length} 암기 완료`;
+    $('mnScoreFill').style.width = `${ids.length ? known/ids.length*100 : 0}%`;
+    state.mnemonicLastScore = { known, total:ids.length, date:dateKey() };
+    save();
+  }
+  function showMnemonicReference() {
+    $('mnReferenceList').innerHTML = MNEMONICS.map(item => {
+      const answer = item.id === 'm03'
+        ? MNEMONIC_TERMS.map(t => item.variants[t]).join('\n')
+        : item.answer;
+      const detail = item.detail && item.id !== 'm03' ? `<div class="mnemonic-detail">${esc(item.detail)}</div>` : '';
+      return `<details class="mnemonic-reference-item"><summary>${String(item.no).padStart(2,'0')} · ${esc(item.title)}</summary><div class="note-body">${esc(answer)}</div>${detail}</details>`;
+    }).join('');
+    $('mnemonicReference').classList.remove('hidden');
+    $('mnemonicReference').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  $('mnStartOrdered').addEventListener('click', () => startMnemonicQuiz({random:false}));
+  $('mnStartRandom').addEventListener('click', () => startMnemonicQuiz({random:true}));
+  $('mnStartRetry').addEventListener('click', () => {
+    const ids = MNEMONICS.filter(x => mnemonicProgress(x.id).status === 'retry').map(x => x.id);
+    if (!ids.length) { alert('다시 보기로 표시한 항목이 없습니다.'); return; }
+    startMnemonicQuiz({ids,random:true});
+  });
+  $('mnResume').addEventListener('click', resumeMnemonicQuiz);
+  $('mnShowReference').addEventListener('click', showMnemonicReference);
+  $('mnHideReference').addEventListener('click', () => $('mnemonicReference').classList.add('hidden'));
+  $('mnAnswerInput').addEventListener('input', saveMnemonicCurrentAnswer);
+  $('mnPrev').addEventListener('click', () => { saveMnemonicCurrentAnswer(); if (mnemonicSession.index > 0) mnemonicSession.index--; persistMnemonicDraft(); renderMnemonicQuestion(); });
+  $('mnNext').addEventListener('click', () => { saveMnemonicCurrentAnswer(); if (mnemonicSession.index < mnemonicSession.items.length-1) mnemonicSession.index++; persistMnemonicDraft(); renderMnemonicQuestion(); window.scrollTo({top:0,behavior:'smooth'}); });
+  $('mnRevealAll').addEventListener('click', showMnemonicAnswerKey);
+  $('mnExitQuiz').addEventListener('click', () => { saveMnemonicCurrentAnswer(); mnemonicSession=null; $('mnemonicQuiz').classList.add('hidden'); $('mnemonicHome').classList.remove('hidden'); renderMnemonicHome(); });
+  $('mnMarkAllRetry').addEventListener('click', () => {
+    if (!state.mnemonicLastSession) return;
+    (state.mnemonicLastSession.ids || []).forEach(id => rateMnemonic(id,'retry'));
+    renderMnemonicAnswerKey();
+  });
+  $('mnRetryWrong').addEventListener('click', () => {
+    const ids = (state.mnemonicLastSession?.ids || []).filter(id => mnemonicProgress(id).status === 'retry');
+    if (!ids.length) { alert('다시 보기로 표시한 항목이 없습니다.'); return; }
+    startMnemonicQuiz({ids,random:true});
+  });
+  $('mnBackToMnemonic').addEventListener('click', () => { $('mnemonicResults').classList.add('hidden'); $('mnemonicHome').classList.remove('hidden'); mnemonicSession=null; mnemonicShowingResults=false; renderMnemonicHome(); });
+  $('mnNewTest').addEventListener('click', () => { $('mnemonicResults').classList.add('hidden'); $('mnemonicHome').classList.remove('hidden'); mnemonicSession=null; mnemonicShowingResults=false; renderMnemonicHome(); });
+
   // Notes and corrections
   function renderNotes() {
     const term = ($('noteSearch').value || '').trim().toLowerCase();
@@ -270,8 +463,7 @@
 
   // Wrong answers
   function renderWrong() {
-    const list = DATA.questions.filter(q => qState(q.id).wrongFlag)
-      .sort((a,b) => (qState(b.id).lastReviewed || 0) - (qState(a.id).lastReviewed || 0));
+    const list = DATA.questions.filter(q => qState(q.id).wrongFlag);
     if (!list.length) { $('wrongList').innerHTML = '<div class="empty"><strong>현재 오답으로 남아 있는 문항이 없습니다.</strong><br><span class="tiny">문제를 틀리면 이곳에 자동으로 모입니다.</span></div>'; return; }
     $('wrongList').innerHTML = `<div class="row between"><span class="pill bad">${list.length}개 오답</span><span class="tiny muted">최근 오답 우선</span></div>` + list.map(q => {
       const p=qState(q.id); const unit=DATA.units.find(u=>u.id===q.unit);
@@ -326,7 +518,7 @@
   $('exportData').addEventListener('click', exportBackup);
   $('importData').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', e => { const f=e.target.files?.[0]; if (f) importBackup(f); e.target.value=''; });
-  $('resetAll').addEventListener('click', () => { if (!confirm('이 기기의 모든 문제풀이·오답·암기카드 기록을 삭제할까요? 되돌릴 수 없습니다.')) return; state=freshState(); save(); renderHome(); renderWrong(); renderStats(); alert('학습기록을 초기화했습니다.'); });
+  $('resetAll').addEventListener('click', () => { if (!confirm('이 기기의 모든 문제풀이·오답·암기카드·두문자 기록을 삭제할까요? 되돌릴 수 없습니다.')) return; state=freshState(); mnemonicSession=null; mnemonicShowingResults=false; save(); renderHome(); renderWrong(); renderStats(); renderMnemonicHome(); alert('학습기록을 초기화했습니다.'); });
 
   // Search
   $('searchOpen').addEventListener('click', () => { $('searchModal').classList.add('show'); $('globalSearch').focus(); });

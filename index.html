@@ -53,6 +53,12 @@
       <div class="section-head"><h2>단원별 학습</h2><button class="text-link" data-go="notes">암기노트 보기 →</button></div>
       <div class="grid unit-grid" id="unitGrid"></div>
 
+      <div class="panel mnemonic-home-card">
+        <div class="row between"><h2>헌정사 두문자 암기</h2><span class="pill brand">24문제</span></div>
+        <p class="lead">사용자가 정리한 두문자 24개를 직접 입력하고, 마지막에 전체 정답을 한꺼번에 확인합니다.</p>
+        <button class="primary-btn full" data-go="mnemonic">두문자 암기실 열기</button>
+      </div>
+
       <div class="panel">
         <div class="row between"><h2>오늘의 학습 추천</h2><span class="pill brand">15문제 권장</span></div>
         <p class="lead">복습 예정 항목을 먼저 출제하고, 부족하면 아직 풀지 않은 문항을 섞습니다.</p>
@@ -132,6 +138,82 @@
       <div class="row between" style="margin-top:14px"><button class="secondary-btn small-btn" id="prevCard">이전</button><button class="secondary-btn small-btn" id="nextCard">다음 카드</button></div>
     </section>
 
+    <section class="view" id="view-mnemonic">
+      <div class="eyebrow">Constitutional History · Mnemonics</div>
+      <h1>헌정사 두문자 암기실</h1>
+      <p class="lead">제공하신 24개 암기 항목을 별도로 훈련합니다. 답을 직접 입력한 뒤 마지막에 전체 정답표를 한 번에 확인하세요.</p>
+      <div class="grid stats-grid mnemonic-stats">
+        <div class="stat-card"><div class="stat-label">암기 완료</div><div class="stat-value" id="mnKnownCount">0</div><div class="stat-foot">24개 중</div></div>
+        <div class="stat-card"><div class="stat-label">다시 볼 항목</div><div class="stat-value" id="mnRetryCount">0</div><div class="stat-foot">복습 표시</div></div>
+        <div class="stat-card"><div class="stat-label">최근 점검</div><div class="stat-value" id="mnLastScore">—</div><div class="stat-foot">자가 채점</div></div>
+      </div>
+
+      <div class="panel" id="mnemonicHome">
+        <h2>학습 방식 선택</h2>
+        <p class="lead">순서대로 풀거나 문제 순서를 섞을 수 있습니다. 대통령 임기 문제는 매 회차 0·2·3·5·6·7·8·9차 중 하나를 무작위로 묻습니다.</p>
+        <div class="mnemonic-start-grid">
+          <button class="primary-btn" id="mnStartOrdered">순서대로 24문제</button>
+          <button class="secondary-btn" id="mnStartRandom">무작위 24문제</button>
+          <button class="soft-btn" id="mnStartRetry">다시 볼 항목만</button>
+          <button class="secondary-btn" id="mnShowReference">전체 암기표 보기</button>
+          <button class="soft-btn hidden" id="mnResume">이어서 풀기</button>
+        </div>
+        <div class="tiny muted" style="margin-top:12px">정답 입력은 이 기기에 임시 저장됩니다. 마지막 문제에서 ‘전체 정답 확인’을 누르면 본인 답과 정답을 24개 모두 한 번에 비교할 수 있습니다.</div>
+      </div>
+
+      <div id="mnemonicQuiz" class="hidden">
+        <div class="row between" style="margin-bottom:10px">
+          <span class="pill brand" id="mnQuizMode">두문자 테스트</span>
+          <strong id="mnQuizCounter">1 / 24</strong>
+        </div>
+        <div class="quiz-progress"><span id="mnQuizProgress"></span></div>
+        <div class="question-card mnemonic-question-card">
+          <div class="question-meta"><span class="pill" id="mnQuestionNo">01번</span><span class="pill">헌정사 두문자</span></div>
+          <h2 id="mnQuestionTitle">문제</h2>
+          <p class="question-text" id="mnQuestionPrompt"></p>
+          <div class="field mnemonic-answer-field">
+            <label for="mnAnswerInput">내 답 입력</label>
+            <textarea id="mnAnswerInput" rows="5" placeholder="기억나는 내용을 직접 입력하세요. 핵심어 위주로 적어도 됩니다."></textarea>
+          </div>
+          <div class="row between mnemonic-controls">
+            <button class="secondary-btn" id="mnPrev">이전</button>
+            <button class="primary-btn" id="mnNext">답 저장 후 다음</button>
+          </div>
+          <button class="soft-btn full hidden" id="mnRevealAll">전체 정답 확인</button>
+          <div class="tiny muted" style="margin-top:12px">정답은 문제를 모두 푼 뒤 한꺼번에 공개됩니다. 중간에 나가도 작성한 답은 저장됩니다.</div>
+        </div>
+        <button class="text-link" id="mnExitQuiz" style="margin-top:14px">테스트 나가기</button>
+      </div>
+
+      <div id="mnemonicResults" class="hidden">
+        <div class="panel mnemonic-result-head">
+          <div class="eyebrow">Answer Key</div>
+          <h2>전체 정답 확인</h2>
+          <p class="lead">작성한 답과 제공하신 정답을 한 화면에서 비교하세요. 각 항목을 ‘암기 완료’ 또는 ‘다시 보기’로 표시하면 다음 복습에 반영됩니다.</p>
+          <div class="row wrap" style="margin-top:12px">
+            <span class="pill brand" id="mnResultCount">24개 정답 공개</span>
+            <button class="secondary-btn small-btn" id="mnMarkAllRetry">전체 다시 보기</button>
+          </div>
+        </div>
+        <div id="mnAnswerKeyList"></div>
+        <div class="panel">
+          <div class="row between"><strong>자가 채점 결과</strong><strong id="mnScoreText">0 / 24 암기 완료</strong></div>
+          <div class="progress-track" style="margin-top:12px"><div class="progress-fill" id="mnScoreFill" style="width:0%"></div></div>
+          <div class="row wrap" style="margin-top:14px">
+            <button class="primary-btn" id="mnRetryWrong">다시 보기 항목 재시험</button>
+            <button class="secondary-btn" id="mnBackToMnemonic">두문자 홈</button>
+            <button class="soft-btn" id="mnNewTest">새 테스트</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="mnemonicReference" class="hidden">
+        <div class="row between" style="margin:18px 0 10px"><h2>24개 전체 암기표</h2><button class="text-link" id="mnHideReference">접기</button></div>
+        <p class="lead">문제 제목을 눌러 정답을 펼치세요. 대통령 임기는 8개 차수를 모두 표시합니다.</p>
+        <div id="mnReferenceList"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-notes">
       <div class="eyebrow">Memory Notes</div><h1>암기노트</h1>
       <p class="lead">교재 표현과 사용자가 제공한 두문자를 우선합니다. 자료에 없는 설명은 임의로 채우지 않습니다.</p>
@@ -166,8 +248,9 @@
 
   <nav class="bottom-nav" aria-label="주요 메뉴">
     <button class="nav-btn active" data-view="home"><span class="nav-icon">⌂</span><span>오늘</span></button>
-    <button class="nav-btn" data-view="quiz"><span class="nav-icon">O/X</span><span>문제풀이</span></button>
-    <button class="nav-btn" data-view="flash"><span class="nav-icon">▤</span><span>암기</span></button>
+    <button class="nav-btn" data-view="quiz"><span class="nav-icon">O/X</span><span>OX</span></button>
+    <button class="nav-btn" data-view="flash"><span class="nav-icon">▤</span><span>카드</span></button>
+    <button class="nav-btn" data-view="mnemonic"><span class="nav-icon">記</span><span>두문자</span></button>
     <button class="nav-btn" data-view="wrong"><span class="nav-icon">↻</span><span>오답</span></button>
     <button class="nav-btn" data-view="stats"><span class="nav-icon">▥</span><span>기록</span></button>
   </nav>
@@ -177,6 +260,7 @@
   </div>
 
   <script src="./data.js"></script>
+  <script src="./mnemonics.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

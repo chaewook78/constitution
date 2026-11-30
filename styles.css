@@ -182,3 +182,40 @@ h3 { font-size:16px; margin:0 0 6px; }
   .unit-card { padding:12px; min-height:125px; }
   .question-text { font-size:19px; }
 }
+
+/* 헌정사 두문자 전용 학습 화면 */
+.bottom-nav { grid-template-columns:repeat(6,1fr); }
+.nav-btn { min-width:0; font-size:10px; padding-left:2px; padding-right:2px; }
+.nav-btn .nav-icon { font-size:19px; }
+.field textarea { min-height:120px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); padding:13px 14px; width:100%; resize:vertical; line-height:1.55; }
+.mnemonic-home-card { border:1px solid #c8ded8; }
+.mnemonic-start-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:15px; }
+.mnemonic-start-grid button { min-height:54px; padding:10px 12px; }
+.mnemonic-question-card h2 { font-size:19px; margin-bottom:10px; }
+.mnemonic-question-card .question-text { font-size:20px; margin-bottom:16px; }
+.mnemonic-answer-field { margin-top:18px; }
+.mnemonic-controls { margin-top:14px; gap:10px; }
+.mnemonic-controls button { flex:1; }
+.mnemonic-result-head { border-color:#c8ded8; }
+.mnemonic-answer-item { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:15px; margin:10px 0; }
+.mnemonic-answer-item .mnemonic-answer-title { font-weight:850; font-size:15px; line-height:1.45; }
+.mnemonic-answer-item .mnemonic-your-answer { background:var(--surface-2); border-radius:11px; padding:10px 12px; margin-top:11px; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.mnemonic-answer-item .mnemonic-correct-answer { color:var(--ink); font-size:14px; line-height:1.65; white-space:pre-line; margin-top:11px; }
+.mnemonic-answer-item .mnemonic-detail { color:var(--muted); font-size:12px; line-height:1.55; margin-top:8px; white-space:pre-line; }
+.mnemonic-rate { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+.mnemonic-rate button { min-height:42px; font-size:13px; }
+.mnemonic-rate button.selected-known { background:var(--good-bg); color:var(--good); border:1px solid #a8d5b8; }
+.mnemonic-rate button.selected-retry { background:var(--bad-bg); color:var(--bad); border:1px solid #e8b7b1; }
+.mnemonic-reference-item { border:1px solid var(--line); background:var(--surface); border-radius:14px; padding:14px; margin:8px 0; }
+.mnemonic-reference-item summary { font-weight:800; cursor:pointer; line-height:1.5; }
+.mnemonic-reference-item .note-body { color:var(--ink); }
+.mnemonic-stats .stat-card { min-width:0; }
+@media (max-width:390px) {
+  .bottom-nav { padding-left:4px; padding-right:4px; }
+  .nav-btn { font-size:9px; }
+  .nav-btn .nav-icon { font-size:18px; }
+  .mnemonic-start-grid { gap:7px; }
+  .mnemonic-start-grid button { font-size:12px; padding:9px 7px; }
+  .mnemonic-question-card { padding:17px 15px; }
+  .mnemonic-question-card .question-text { font-size:18px; }
+}

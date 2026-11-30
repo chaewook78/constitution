@@ -1,6 +1,6 @@
-const CACHE_NAME = 'constitution-study-v1.0.0';
+const CACHE_NAME = 'constitution-study-v1.1.0';
 const ASSETS = [
-  './', './index.html', './styles.css', './data.js', './app.js',
+  './', './index.html', './styles.css', './data.js', './mnemonics.js', './app.js',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'
 ];
 self.addEventListener('install', event => {
