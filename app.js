@@ -96,9 +96,12 @@
     if (order === 'random') list = shuffle(list);
     else if (order === 'due') list.sort((a,b) => {
       const pa=qState(a.id), pb=qState(b.id);
-      const da=pa.wrongFlag ? 0 : (pa.seen ? pa.dueAt : 1);
-      const db=pb.wrongFlag ? 0 : (pb.seen ? pb.dueAt : 1);
-      return da-db;
+      const now = Date.now();
+      const rank = p => p.wrongFlag || (p.seen > 0 && (p.dueAt || 0) <= now) ? 0 : p.seen === 0 ? 1 : 2;
+      const ra = rank(pa), rb = rank(pb);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0 || ra === 2) return (pa.dueAt || 0) - (pb.dueAt || 0);
+      return 0;
     });
     if (count !== 'all' && Number(count) > 0) list = list.slice(0, Number(count));
     if (!list.length) {
@@ -211,8 +214,12 @@
     if (order === 'random') flashDeck = shuffle(flashDeck);
     else if (order === 'due') flashDeck.sort((a,b) => {
       const pa=cState(a.id), pb=cState(b.id);
-      const da=pa.seen ? pa.dueAt : 0, db=pb.seen ? pb.dueAt : 0;
-      return da-db;
+      const now = Date.now();
+      const rank = p => p.seen > 0 && (p.dueAt || 0) <= now ? 0 : p.seen === 0 ? 1 : 2;
+      const ra = rank(pa), rb = rank(pb);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0 || ra === 2) return (pa.dueAt || 0) - (pb.dueAt || 0);
+      return 0;
     });
     flashIndex = 0; flashRevealed = false;
   }
@@ -263,7 +270,8 @@
 
   // Wrong answers
   function renderWrong() {
-    const list = DATA.questions.filter(q => qState(q.id).wrongFlag);
+    const list = DATA.questions.filter(q => qState(q.id).wrongFlag)
+      .sort((a,b) => (qState(b.id).lastReviewed || 0) - (qState(a.id).lastReviewed || 0));
     if (!list.length) { $('wrongList').innerHTML = '<div class="empty"><strong>현재 오답으로 남아 있는 문항이 없습니다.</strong><br><span class="tiny">문제를 틀리면 이곳에 자동으로 모입니다.</span></div>'; return; }
     $('wrongList').innerHTML = `<div class="row between"><span class="pill bad">${list.length}개 오답</span><span class="tiny muted">최근 오답 우선</span></div>` + list.map(q => {
       const p=qState(q.id); const unit=DATA.units.find(u=>u.id===q.unit);
